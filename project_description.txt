@@ -1,0 +1,148 @@
+📌 Projektbeskrivning: ScoutAI – En AI-driven informationsscout
+Översikt
+ScoutAI är en modulär och AI-baserad tjänst som automatiskt söker, samlar in, utvärderar och lagrar information från webben baserat på en angiven sökterm – till exempel: "Jag vill veta allt om företaget XYZ." Tjänsten bygger på web scraping, sökmotorintegration, samt ett externt vektorlagringssystem kallat Brain, som möjliggör lagring och semantisk sökning av bearbetad information.
+
+ScoutAI fungerar via ett REST API som körs på 0.0.0.0:8003 och är avsett att konsumeras av andra tjänster.
+
+🔧 Funktionalitet
+1. Sök och scraping
+Sökning via DuckDuckGo med användarens term.
+
+De 10 översta sökresultaten samlas in.
+
+En AI-agent prioriterar vilka av dessa URL:er som ska besökas.
+
+Scraping sker med headless browser (Playwright/Selenium) eller requests + BeautifulSoup.
+
+2. Sammanfattning & RAG-integration
+Innehåll från valda sidor delas upp (chunkas).
+
+Varje chunk embedas och skickas till Brain via dess API.
+
+Innehållet lagras i en dedikerad collection i ChromaDB med ett unikt scout_id.
+
+3. Lagring & Metadata
+Varje sökuppdrag får ett unikt ID: scout-1, scout-2, etc.
+
+Tillhörande metadata:
+
+Ursprunglig sökterm
+
+Besökta URL:er
+
+Tidsstämplar
+
+Status
+
+Metadata sparas i en filbaserad lokal databas (t.ex. SQLite).
+
+4. Stoppvillkor & kontroll
+Konfigurerbara parametrar:
+
+Max antal URL:er att besöka
+
+Tidsgräns för scout-session
+
+"Nöjdhets"-villkor (t.ex. redundans eller tillräckligt med unik information)
+
+Alla URL:er loggas för transparens.
+
+5. REST API
+API körs på 0.0.0.0:8003
+
+Exempel på endpoints:
+
+POST /scout – Startar en ny session
+
+GET /scout/{id} – Hämtar metadata
+
+GET /scout/{id}/urls – Hämtar alla besökta URL:er
+
+GET /scout/{id}/summary – Samlad rapport från Brain
+
+DELETE /scout/{id} – Raderar session och collection
+
+🧠 Integration med Brain
+ScoutAI integrerar med Brain, en lokal AI Ingestor & RAG Service som exponerar ett eget REST API på 127.0.0.1:8000.
+
+💾 Steg för dokumentingestion:
+När ScoutAI hämtat och delat upp innehållet från en URL:
+
+Samtliga chunks skickas till Brain via:
+
+http
+Kopiera
+Redigera
+POST http://127.0.0.1:8000/ingest
+Varje scout-session lagras i en dedikerad collection i format:
+
+Kopiera
+Redigera
+scout_{scout_id}
+🧠 Exempel på integration:
+python
+Kopiera
+Redigera
+import requests
+
+def send_to_brain(scout_id, content, metadata):
+    url = "http://127.0.0.1:8000/ingest"
+    payload = {
+        "customer_id": f"scout_{scout_id}",
+        "content": content,
+        "metadata": metadata
+    }
+    response = requests.post(url, json=payload)
+    return response.json()
+📚 Hämta svar från Brain:
+För att generera en rapport/sammanfattning från scout-sessionen:
+
+http
+Kopiera
+Redigera
+POST http://127.0.0.1:8000/query
+Med payload:
+
+json
+Kopiera
+Redigera
+{
+  "customer_id": "scout_1",
+  "question": "Vad har vi lärt oss om företaget XYZ?",
+  "n_results": 5
+}
+📦 Collection Management
+Vid start skapas varje collection med:
+
+http
+Kopiera
+Redigera
+POST /collections
+Och kan sedan hanteras (list, delete etc) via övriga Brain-endpoints.
+
+⚙️ Konfigurationsmöjligheter
+Via .env eller config.yaml:
+
+Parameter	Beskrivning	Default
+MAX_URLS	Max antal sidor att scrapa	10
+TIME_LIMIT_SECONDS	Tidsgräns per session	300
+SCOUT_DB_PATH	Lokal databasfil (metadata)	scout.db
+BRAIN_API_URL	Adress till Brain	http://127.0.0.1:8000
+SUMMARY_QUESTION	Defaultfråga till RAG	"Vad har vi lärt oss?"
+
+📂 Teknisk stack
+Komponent	Teknik
+Backend API	Python + FastAPI
+Scraping	Playwright / Selenium
+Vektorlager	ChromaDB via Brain API
+Chunking/Embedding	Styrs av Brain
+Databas (metadata)	SQLite / TinyDB
+Deployment	Docker (valfritt)
+
+🛡️ Säkerhet
+ScoutAI API är tillgängligt på 127.0.0.1:8003 och kan bara kallas lokalt i nätverket
+
+Brain är endast tillgänglig på 127.0.0.1:8000 för att skydda vektordata
+
+Autentisering och rate-limiting är inte implementerat i v0.1 men planeras till v0.2+
+

@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ScoutAI - AI-driven Information Scouting</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3B82F6',
+                        success: '#10B981',
+                        warning: '#F59E0B',
+                        error: '#EF4444'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .log-entry {
+            animation: fadeIn 0.3s ease-in;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .status-running { color: #3B82F6; }
+        .status-completed { color: #10B981; }
+        .status-failed { color: #EF4444; }
+        .status-stopped { color: #F59E0B; }
+        .status-pending { color: #6B7280; }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.5);
+        }
+        .modal-content {
+            background-color: white;
+            margin: 5% auto;
+            padding: 20px;
+            border-radius: 8px;
+            width: 80%;
+            max-width: 800px;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .close {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .close:hover {
+            color: black;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <div class="container mx-auto px-4 py-8">
+        <!-- Header -->
+        <div class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-gray-900 mb-2">🔍 ScoutAI</h1>
+            <p class="text-gray-600">AI-driven Information Scouting Service</p>
+        </div>
+
+        <!-- Main Content -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <!-- Search Form -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <h2 class="text-2xl font-semibold mb-4">Start New Scout</h2>
+                
+                <form id="scoutForm" class="space-y-4">
+                    <div>
+                        <label for="searchTerm" class="block text-sm font-medium text-gray-700 mb-2">
+                            Search Term
+                        </label>
+                        <input 
+                            type="text" 
+                            id="searchTerm" 
+                            name="searchTerm"
+                            placeholder="e.g., företaget XYZ, Python programming, AI trends..."
+                            class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
+                            required
+                        >
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label for="maxUrls" class="block text-sm font-medium text-gray-700 mb-2">
+                                Max URLs
+                            </label>
+                            <input 
+                                type="number" 
+                                id="maxUrls" 
+                                name="maxUrls"
+                                value="10"
+                                min="1"
+                                max="50"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
+                            >
+                        </div>
+                        
+                        <div>
+                            <label for="timeLimit" class="block text-sm font-medium text-gray-700 mb-2">
+                                Time Limit (seconds)
+                            </label>
+                            <input 
+                                type="number" 
+                                id="timeLimit" 
+                                name="timeLimit"
+                                value="300"
+                                min="60"
+                                max="1800"
+                                class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
+                            >
+                        </div>
+                    </div>
+                    
+                    <button 
+                        type="submit" 
+                        id="startButton"
+                        class="w-full bg-primary text-white py-2 px-4 rounded-md hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 transition-colors"
+                    >
+                        🚀 Start Scout Session
+                    </button>
+                </form>
+                
+                <!-- Current Session Info -->
+                <div id="sessionInfo" class="mt-6 p-4 bg-gray-50 rounded-md hidden">
+                    <h3 class="font-semibold text-gray-900 mb-2">Current Session</h3>
+                    <div class="space-y-2 text-sm">
+                        <div><strong>Session ID:</strong> <span id="currentSessionId"></span></div>
+                        <div><strong>Status:</strong> <span id="currentStatus" class="font-medium"></span></div>
+                        <div><strong>Search Term:</strong> <span id="currentSearchTerm"></span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Real-time Logs -->
+            <div class="bg-white rounded-lg shadow-md p-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-2xl font-semibold">Real-time Logs</h2>
+                    <button 
+                        id="clearLogs"
+                        class="text-sm text-gray-500 hover:text-gray-700 px-2 py-1 rounded"
+                    >
+                        Clear
+                    </button>
+                </div>
+                
+                <div id="logContainer" class="bg-gray-900 text-green-400 p-4 rounded-md h-96 overflow-y-auto font-mono text-sm">
+                    <div class="text-gray-400 text-center py-8">
+                        Waiting for scout session to start...
+                    </div>
+                </div>
+                
+                <!-- Summary Section -->
+                <div id="summarySection" class="mt-4 hidden">
+                    <h3 class="font-semibold text-gray-900 mb-2">AI Summary</h3>
+                    <div id="summaryContent" class="bg-gray-50 p-3 rounded-md text-sm"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Sessions -->
+        <div class="mt-8 bg-white rounded-lg shadow-md p-6">
+            <h2 class="text-2xl font-semibold mb-4">Recent Sessions</h2>
+            <div id="sessionsList" class="space-y-2">
+                <div class="text-gray-500 text-center py-4">Loading sessions...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Session Details Modal -->
+    <div id="sessionModal" class="modal">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2 id="modalTitle" class="text-2xl font-semibold mb-4">Session Details</h2>
+            <div id="modalContent" class="space-y-4">
+                <!-- Content will be populated by JavaScript -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Socket.IO connection
+        const socket = io();
+        let currentScoutId = null;
+
+        // DOM elements
+        const scoutForm = document.getElementById('scoutForm');
+        const startButton = document.getElementById('startButton');
+        const logContainer = document.getElementById('logContainer');
+        const clearLogsBtn = document.getElementById('clearLogs');
+        const sessionInfo = document.getElementById('sessionInfo');
+        const currentSessionId = document.getElementById('currentSessionId');
+        const currentStatus = document.getElementById('currentStatus');
+        const currentSearchTerm = document.getElementById('currentSearchTerm');
+        const summarySection = document.getElementById('summarySection');
+        const summaryContent = document.getElementById('summaryContent');
+        const sessionsList = document.getElementById('sessionsList');
+        const sessionModal = document.getElementById('sessionModal');
+        const modalTitle = document.getElementById('modalTitle');
+        const modalContent = document.getElementById('modalContent');
+
+        // Socket event handlers
+        socket.on('connect', () => {
+            addLog('Connected to ScoutAI server', 'info');
+        });
+
+        socket.on('disconnect', () => {
+            addLog('Disconnected from server', 'warning');
+        });
+
+        socket.on('session_created', (data) => {
+            currentScoutId = data.scout_id;
+            socket.emit('join_session', { scout_id: currentScoutId });
+            
+            // Update session info
+            sessionInfo.classList.remove('hidden');
+            currentSessionId.textContent = data.scout_id;
+            currentStatus.textContent = data.status;
+            currentStatus.className = `font-medium status-${data.status}`;
+            
+            addLog(`Session created: ${data.scout_id}`, 'success');
+        });
+
+        socket.on('log_message', (data) => {
+            addLog(data.message, data.level);
+        });
+
+        socket.on('summary_ready', (data) => {
+            addLog('AI summary generated successfully!', 'success');
+            showSummary(data);
+        });
+
+        // Form submission
+        scoutForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const formData = new FormData(scoutForm);
+            const searchTerm = formData.get('searchTerm');
+            const maxUrls = parseInt(formData.get('maxUrls'));
+            const timeLimit = parseInt(formData.get('timeLimit'));
+            
+            if (!searchTerm.trim()) {
+                alert('Please enter a search term');
+                return;
+            }
+            
+            // Disable form
+            startButton.disabled = true;
+            startButton.textContent = 'Starting...';
+            
+            try {
+                const response = await fetch('/api/start_scout', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        search_term: searchTerm,
+                        max_urls: maxUrls,
+                        time_limit_seconds: timeLimit
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    currentSearchTerm.textContent = searchTerm;
+                    addLog(`Started scout session for: "${searchTerm}"`, 'info');
+                } else {
+                    addLog(`Error: ${data.error}`, 'error');
+                }
+            } catch (error) {
+                addLog(`Network error: ${error.message}`, 'error');
+            } finally {
+                // Re-enable form
+                startButton.disabled = false;
+                startButton.textContent = '🚀 Start Scout Session';
+            }
+        });
+
+        // Clear logs
+        clearLogsBtn.addEventListener('click', () => {
+            logContainer.innerHTML = '<div class="text-gray-400 text-center py-8">Logs cleared</div>';
+        });
+
+        // Modal functionality
+        const closeBtn = document.querySelector('.close');
+        closeBtn.onclick = () => {
+            sessionModal.style.display = 'none';
+        };
+        
+        window.onclick = (event) => {
+            if (event.target === sessionModal) {
+                sessionModal.style.display = 'none';
+            }
+        };
+
+        // Helper functions
+        function addLog(message, level = 'info') {
+            const timestamp = new Date().toLocaleTimeString();
+            const levelClass = {
+                'info': 'text-blue-400',
+                'success': 'text-green-400',
+                'warning': 'text-yellow-400',
+                'error': 'text-red-400'
+            }[level] || 'text-blue-400';
+            
+            const logEntry = document.createElement('div');
+            logEntry.className = `log-entry ${levelClass} mb-1`;
+            logEntry.innerHTML = `[${timestamp}] ${message}`;
+            
+            // Remove placeholder if exists
+            const placeholder = logContainer.querySelector('.text-gray-400');
+            if (placeholder) {
+                placeholder.remove();
+            }
+            
+            logContainer.appendChild(logEntry);
+            logContainer.scrollTop = logContainer.scrollHeight;
+        }
+
+        function showSummary(data) {
+            summarySection.classList.remove('hidden');
+            summaryContent.innerHTML = `
+                <div class="mb-2"><strong>Summary:</strong></div>
+                <div class="text-gray-700 mb-3">${data.summary || 'No summary available'}</div>
+                <div class="mb-2"><strong>Sources:</strong></div>
+                <div class="text-gray-600">
+                    ${data.sources && data.sources.length > 0 
+                        ? data.sources.map(url => `<div class="text-xs">• ${url}</div>`).join('')
+                        : 'No sources available'
+                    }
+                </div>
+            `;
+        }
+
+        // Make showSessionDetails globally accessible
+        window.showSessionDetails = async function(scoutId) {
+            try {
+                // Get session details with cache busting
+                const url = `/api/scout/${scoutId}?t=${Date.now()}`;
+                console.log('Fetching URL:', url);
+                const sessionResponse = await fetch(url, {
+                    headers: {
+                        'Cache-Control': 'no-cache',
+                        'Pragma': 'no-cache'
+                    }
+                });
+                console.log('Response status:', sessionResponse.status);
+                const responseText = await sessionResponse.text();
+                console.log('Raw response text:', responseText.substring(0, 500));
+                console.log('Raw response length:', responseText.length);
+                console.log('Raw response contains ai_summary:', responseText.includes('ai_summary'));
+                const sessionData = JSON.parse(responseText);
+                
+                if (sessionResponse.ok) {
+                    // Get URLs for this session
+                    const urlsResponse = await fetch(`/api/scout/${scoutId}/urls`);
+                    const urlsData = await urlsResponse.json();
+                    
+                    modalTitle.textContent = `Session: ${sessionData.scout_id}`;
+                    
+                    // Debug: Log AI summary status
+                    console.log('Raw session response:', sessionResponse);
+                    console.log('Response status:', sessionResponse.status);
+                    console.log('Response headers:', sessionResponse.headers);
+                    console.log('Session Data:', sessionData);
+                    console.log('All session keys:', Object.keys(sessionData));
+                    console.log('Session data type:', typeof sessionData);
+                    console.log('Session data stringified:', JSON.stringify(sessionData, null, 2));
+                    console.log('AI Summary exists:', !!sessionData.ai_summary);
+                    console.log('AI Summary length:', sessionData.ai_summary ? sessionData.ai_summary.length : 0);
+                    console.log('AI Summary type:', typeof sessionData.ai_summary);
+                    console.log('AI Summary value:', sessionData.ai_summary);
+                    
+                    modalContent.innerHTML = `
+                        <div class="space-y-6">
+                            ${sessionData.ai_summary ? `
+                            <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                                <h3 class="font-semibold text-blue-900 mb-3 flex items-center">
+                                    <span class="mr-2">🤖</span> AI Answer
+                                </h3>
+                                <div class="text-sm text-blue-800 whitespace-pre-wrap leading-relaxed">${sessionData.ai_summary}</div>
+                            </div>
+                            ` : '<div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4"><p class="text-yellow-800">No AI summary available</p></div>'}
+                            
+                            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                <div>
+                                    <h3 class="font-semibold text-gray-900 mb-3">Session Information</h3>
+                                    <div class="space-y-2 text-sm bg-gray-50 p-3 rounded">
+                                        <div><strong>Search Term:</strong> ${sessionData.search_term}</div>
+                                        <div><strong>Status:</strong> <span class="status-${sessionData.status}">${sessionData.status}</span></div>
+                                        <div><strong>Created:</strong> ${new Date(sessionData.created_at).toLocaleString()}</div>
+                                        ${sessionData.completed_at ? `<div><strong>Completed:</strong> ${new Date(sessionData.completed_at).toLocaleString()}</div>` : ''}
+                                        ${sessionData.error_message ? `<div><strong>Error:</strong> <span class="text-red-600">${sessionData.error_message}</span></div>` : ''}
+                                        ${sessionData.optimized_search_term ? `<div><strong>Optimized Search:</strong> ${sessionData.optimized_search_term}</div>` : ''}
+                                        ${sessionData.search_strategy ? `<div><strong>Search Strategy:</strong> <span class="text-xs">${sessionData.search_strategy.substring(0, 100)}...</span></div>` : ''}
+                                    </div>
+                                </div>
+                                
+                                <div>
+                                    <h3 class="font-semibold text-gray-900 mb-3">Visited URLs (${urlsData.urls ? urlsData.urls.length : 0})</h3>
+                                    <div class="space-y-2 text-sm bg-gray-50 p-3 rounded max-h-60 overflow-y-auto">
+                                        ${urlsData.urls && urlsData.urls.length > 0 
+                                            ? urlsData.urls.map((url, index) => `
+                                                <div class="flex items-start space-x-2">
+                                                    <span class="text-gray-500 text-xs mt-1">${index + 1}.</span>
+                                                    <a href="${url}" target="_blank" class="text-blue-600 hover:text-blue-800 break-all">${url}</a>
+                                                </div>
+                                            `).join('')
+                                            : '<div class="text-gray-500">No URLs visited</div>'
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            ${sessionData.iterations && sessionData.iterations.length > 0 ? `
+                            <div>
+                                <h3 class="font-semibold text-gray-900 mb-3">Search Iterations</h3>
+                                <div class="space-y-2">
+                                    ${sessionData.iterations.map(iteration => `
+                                        <div class="bg-gray-50 p-3 rounded text-sm">
+                                            <div class="font-medium">Iteration ${iteration.iteration}: "${iteration.search_term}"</div>
+                                            <div class="text-gray-600">Found: ${iteration.urls_found} | Scraped: ${iteration.urls_scraped}</div>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </div>
+                            ` : ''}
+                        </div>
+                    `;
+                } else {
+                    modalTitle.textContent = 'Error';
+                    modalContent.innerHTML = `<div class="text-red-600">${sessionData.error}</div>`;
+                }
+                
+                sessionModal.style.display = 'block';
+            } catch (error) {
+                modalTitle.textContent = 'Error';
+                modalContent.innerHTML = `<div class="text-red-600">Failed to load session details: ${error.message}</div>`;
+                sessionModal.style.display = 'block';
+            }
+        }
+
+        // Load recent sessions
+        async function loadSessions() {
+            try {
+                const response = await fetch('/api/scouts');
+                const sessions = await response.json();
+                
+                if (sessions.length === 0) {
+                    sessionsList.innerHTML = '<div class="text-gray-500 text-center py-4">No sessions found</div>';
+                    return;
+                }
+                
+                sessionsList.innerHTML = sessions.map(session => `
+                    <div class="border rounded-md p-3 hover:bg-gray-50 cursor-pointer" data-scout-id="${session.scout_id}">
+                        <div class="flex justify-between items-start">
+                            <div class="flex-1">
+                                <div class="font-medium">${session.search_term}</div>
+                                <div class="text-sm text-gray-500">ID: ${session.scout_id}</div>
+                                <div class="text-sm text-gray-500">
+                                    Created: ${new Date(session.created_at).toLocaleString()}
+                                </div>
+                                ${session.ai_summary ? '<div class="text-sm text-green-600">✓ AI Summary Available</div>' : ''}
+                            </div>
+                            <div class="text-right">
+                                <span class="status-${session.status} font-medium text-sm">${session.status}</span>
+                                <div class="text-xs text-gray-500">${session.visited_urls_count} URLs</div>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+                
+                // Add click event listeners
+                sessionsList.querySelectorAll('[data-scout-id]').forEach(element => {
+                    element.addEventListener('click', function() {
+                        const scoutId = this.getAttribute('data-scout-id');
+                        console.log('Clicked session:', scoutId);
+                        showSessionDetails(scoutId);
+                    });
+                });
+            } catch (error) {
+                sessionsList.innerHTML = '<div class="text-red-500 text-center py-4">Error loading sessions</div>';
+            }
+        }
+
+        // Load sessions on page load
+        loadSessions();
+        
+        // Refresh sessions every 30 seconds
+        setInterval(loadSessions, 30000);
+    </script>
+</body>
+</html> 

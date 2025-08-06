@@ -1,0 +1,33 @@
+[Unit]
+Description=ScoutAI API Server
+Documentation=https://github.com/your-repo/scoutai
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=scoutai
+Group=scoutai
+WorkingDirectory=/opt/scoutai
+Environment=PATH=/opt/scoutai/venv/bin
+ExecStart=/opt/scoutai/venv/bin/python /opt/scoutai/main.py
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=scoutai-api
+
+# Security settings
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/scoutai/data /opt/scoutai/logs
+
+# Resource limits
+LimitNOFILE=65536
+LimitNPROC=4096
+
+[Install]
+WantedBy=multi-user.target 

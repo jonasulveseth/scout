@@ -1,0 +1,40 @@
+version: '3.8'
+
+services:
+  scoutai:
+    build: .
+    ports:
+      - "8003:8003"
+    environment:
+      - BRAIN_API_URL=http://brain:8000
+      - API_HOST=0.0.0.0
+      - API_PORT=8003
+      - MAX_URLS=10
+      - TIME_LIMIT_SECONDS=300
+    volumes:
+      - ./scout.db:/app/scout.db
+    depends_on:
+      - brain
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8003/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Optional Brain service (if you have a Brain API image)
+  # Uncomment and configure if you have a Brain API Docker image
+  # brain:
+  #   image: your-brain-api-image:latest
+  #   ports:
+  #     - "8000:8000"
+  #   environment:
+  #     - BRAIN_API_HOST=0.0.0.0
+  #     - BRAIN_API_PORT=8000
+  #   volumes:
+  #     - brain_data:/app/data
+  #   restart: unless-stopped
+
+# volumes:
+#   brain_data: 
